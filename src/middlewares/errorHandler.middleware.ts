@@ -9,6 +9,7 @@ import { BadRequestError } from '../errors/BadRequestError';
 import { ForbiddenError } from '../errors/ForbiddenError';
 import { NotFoundError } from '../errors/NotFoundError';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
+// export const authenticateJWT = passport.authenticate('jwt', { session: false });
 
 export const authenticateJWT = (
 	req: Request,
