@@ -7,11 +7,9 @@ import multerS3 from 'multer-s3';
 import { v4 as uuidv4 } from 'uuid';
 
 export const STORAGE_CONTAINERS = {
-  PROPERTY_PHOTOS: 'property-photos',
-  PROPERTY_VIDEOS: 'property-videos',
-  PROPERTY_DOCUMENTS: 'property-documents',
   USER_AVATARS: 'user-avatars',
-  NIN_DOCUMENTS: 'nin-documents'
+  USER_DOCUMENTS: 'user-documents',
+  MEDICAL_DOCUMENTS: 'medical-documents'
 };
 
 export const UPLOADS_PATH = path.join(process.cwd(), "uploads");
@@ -26,7 +24,7 @@ const storageConfig = {
 
 let storage: StorageEngine;
 
-// S3 Client
+
 const getS3Client = () => {
   return new S3Client({
     region: process.env.AWS_REGION!,
@@ -37,7 +35,7 @@ const getS3Client = () => {
   });
 };
 
-// Azure Client
+
 const getAzureBlobService = () => {
   const connectionString = process.env.AZURE_STORAGE_CONNECTION_STRING;
   if (!connectionString) {
@@ -56,7 +54,7 @@ const generateSafeFileName = (originalName: string): string => {
   return `${timestamp}-${uuid}-${sanitizedName}${extension}`;
 };
 
-// Configure storage based on driver
+
 if (storageConfig.driver === 's3') {
   const s3 = getS3Client();
   storage = multerS3({
@@ -215,4 +213,23 @@ export const uploadNIN = multer({
     }
   },
   limits: { fileSize: 10 * 1024 * 1024 }
+});
+
+
+
+export const uploadDocument = multer({
+  storage,
+  fileFilter: (_req, file, cb) => {
+    const allowed = [
+      'image/jpeg', 'image/jpg', 'image/png', 'image/webp',
+      'application/pdf', 'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'text/plain',
+    ];
+    if (allowed.includes(file.mimetype)) return cb(null, true);
+    const error: any = new Error(`Invalid file type for document: ${file.mimetype}`);
+    error.status = 422;
+    cb(error, false);
+  },
+  limits: { fileSize: 20 * 1024 * 1024 },
 });

@@ -12,12 +12,9 @@ import { render } from "../utils/mailTemplate";
 import { compareDates } from "../utils/dateExpiration";
 import { sendGraphMail } from "../services/mail.services";
 import Logger from "../config/logger";
-import { PasswordResetService } from "../services/passwordReset.service";
 import { uploadToAzure, STORAGE_CONTAINERS } from "../config/upload";
 import { Role, VerificationStatus } from "@prisma/client";
 import { userSelect } from "../prisma/selects";
-import { CreditPointService } from "../services/creditPoint.service";
-import { WelcomeService } from "../services/welcome.service";
 
 
 export const adminRegister = async (
@@ -73,136 +70,94 @@ export const adminRegister = async (
 };
 
 
-
-export const register = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const register = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { email, fullName, password, location, phone, role } = req.body;
-    const file = req.file;
+    const { email, fullName, password, phone, role } = req.body;
 
-    if (!role || (role !== 'USER' && role !== 'VENDOR')) {
-      throw new ForbiddenError("Role must be either 'USER' or 'VENDOR'");
+    if (role !== 'USER' && role !== 'MEDICAL_PERSONNEL') {
+      throw new ForbiddenError("Role must be 'USER' or 'MEDICAL_PERSONNEL'");
     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
-      throw new ForbiddenError("User already registered!");
-    }
-
-    if (role === 'VENDOR' && !file) {
-      throw new ForbiddenError("NIN photo is required for vendor registration");
-    }
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) throw new ForbiddenError('User already registered!');
 
     const hashedPassword = await hash(password);
     const verificationCode = generateVerificationCode();
 
-    let ninPhotoUrl = null;
-    let ninVerificationStatus = VerificationStatus.PENDING;
-
-    const userData: any = {
-      email,
-      password: hashedPassword,
-      fullName,
-      phone,
-      location,
-      role: role === 'VENDOR' ? Role.VENDOR : Role.USER,
-      isVerified: false,
-      verificationCode,
-      verificationExpires: new Date(Date.now() + 30 * 60 * 1000),
-    };
-
-
-    if (role === 'VENDOR' && file) {
-    const driver = process.env.STORAGE_DRIVER || 'local';
-
-    if (driver === 'azure') {
-      ninPhotoUrl = await uploadToAzure(file, STORAGE_CONTAINERS.NIN_DOCUMENTS);
-    } else if (driver === 's3') {
-      const s3File = file as any;
-      ninPhotoUrl =
-        s3File.location ||
-        `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${s3File.key}`;
-    } else {
-      ninPhotoUrl = `/uploads/${file.filename}`;
-    }
-
-    userData.ninPhotoUrl = ninPhotoUrl;
-    userData.ninVerificationStatus = VerificationStatus.PENDING;
-  }
-
-    // if (role === 'VENDOR' && file) {
-    //   if (process.env.STORAGE_DRIVER === 'azure') {
-    //     ninPhotoUrl = await uploadToAzure(file, STORAGE_CONTAINERS.NIN_DOCUMENTS);
-    //   } else {
-    //     ninPhotoUrl = `/uploads/${file.filename}`;
-    //   }
-
-    //   userData.ninPhotoUrl = ninPhotoUrl;
-    //   userData.ninVerificationStatus = VerificationStatus.PENDING;
-    // }
-
     const user = await prisma.user.create({
-      data: userData
+      data: {
+        email,
+        password: hashedPassword,
+        fullName,
+        phone,
+        role: role === 'MEDICAL_PERSONNEL' ? Role.MEDICAL_PERSONNEL : Role.USER,
+        isVerified: false,
+        verificationCode,
+        verificationExpires: new Date(Date.now() + 30 * 60 * 1000),
+        isProfileComplete: true, // they provided profile fields in registration
+      },
     });
 
-    if (role === 'VENDOR' && file && ninPhotoUrl) {
-      await prisma.document.create({
+    if (role === 'USER') {
+      const { patientId, accessCode } = await generateUniquePatientCredentials();
+      await prisma.patientProfile.create({
         data: {
-          name: `NIN_${fullName.replace(/\s/g, '_')}`,
-          type: 'NIN',
-          url: ninPhotoUrl,
-          key: ninPhotoUrl.split('/').pop() || '',
-          size: file.size,
-          mimeType: file.mimetype,
-          container: STORAGE_CONTAINERS.NIN_DOCUMENTS,
-          vendorId: user.id,
-          uploadedById: user.id
-        }
+          userId: user.id,
+          patientId,
+          accessCode,
+          dateOfBirth: new Date(req.body.dateOfBirth),
+          gender: req.body.gender,
+          address: req.body.address,
+          maritalStatus: req.body.maritalStatus,
+          bloodGroup: req.body.bloodGroup ?? null,
+          allergies: req.body.allergies ?? [],
+          healthConditions: req.body.healthConditions ?? [],
+          recentMedicalTests: req.body.recentMedicalTests ?? [],
+          medications: req.body.medications ?? [],
+          weight: req.body.weight ?? null,
+          height: req.body.height ?? null,
+        },
+      });
+    } else {
+      await prisma.medicalPersonnelProfile.create({
+        data: {
+          userId: user.id,
+          hospitalName: req.body.hospitalName,
+          dateOfIncorporation: new Date(req.body.dateOfIncorporation),
+          facilityType: req.body.facilityType,
+          hospitalAddress: req.body.hospitalAddress,
+          branches: req.body.branches ?? [],
+          workHours: req.body.workHours ?? {},
+          licenseNumber: req.body.licenseNumber ?? null,
+        },
       });
     }
 
-    if (role === 'VENDOR') {
-      try {
-        await CreditPointService.awardNewVendorBonus(user.id);
-        Logger.info(`New vendor bonus awarded to ${user.email}`);
-      } catch (error) {
-        Logger.error(`Failed to award new vendor bonus to ${user.email}:`, error);
-      }
-    }
-    
+    // send verification email (reuse your existing template)
     try {
-      const html = await render("verification", {
+      const html = await render('verification', {
         fullName,
         verificationCode,
         currentYear: new Date().getFullYear(),
       });
-
       const mailOptions: MailInterface = {
         to: email,
-        from: `"Property Ark" ${process.env.SENDER_EMAIL}`,
-        subject: "Verify your Property Ark Account",
+        from: `"HealthArk" ${process.env.SENDER_EMAIL}`,
+        subject: 'Verify your HealthArk Account',
         text: `Your verification code is ${verificationCode}`,
         html,
       };
-
       await sendGraphMail(mailOptions);
-      Logger.info(`Verification email sent to ${email}`);
     } catch (emailError) {
       Logger.error(`Failed to send verification email to ${email}:`, emailError);
     }
 
-    const responseMessage = role === 'VENDOR'
-      ? "Vendor account created successfully. Please check your email for verification code. Your NIN is pending admin verification."
-      : "User account created successfully. Please check your email for verification code.";
-
-    const responseData = role === 'VENDOR'
-      ? { ninVerificationStatus: VerificationStatus.PENDING }
-      : {};
-
-    sendSuccessResponse(res, responseMessage, responseData, 201);
+    sendSuccessResponse(
+      res,
+      `${role === 'USER' ? 'Patient' : 'Medical personnel'} account created. Please check your email for verification code.`,
+      {},
+      201,
+    );
   } catch (error) {
     next(error);
   }

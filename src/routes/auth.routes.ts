@@ -1,16 +1,12 @@
 import { Router } from 'express';
-import {
-  adminRegister,
-  forgotPassword,
-  login,
-  requestVerificationCode,
-  resetPassword,
-  verifyAccount,
-  staffRegister,
-  logout,
-  register,
-} from '../contollers/auth.controller';
+import passport from 'passport';
+
+
+
 import { validateRequest } from '../middlewares/validateRequest.middleware';
+import { authenticateJWT } from '../middlewares/errorHandler.middleware';
+import { requireRoles } from '../middlewares/roleCheck.middleware';
+
 import {
   adminRegisterSchema,
   forgotPasswordSchema,
@@ -18,28 +14,23 @@ import {
   registerSchema,
   requestVerificationSchema,
   resetPasswordSchema,
-  verifyAccountSchema,
   staffRegisterSchema,
+  verifyAccountSchema,
 } from '../schemas/auth.schemas';
-import { authenticateJWT } from '../middlewares/errorHandler.middleware';
-import { requireRoles } from '../middlewares/roleCheck.middleware';
-import { uploadNIN } from '../config/upload';
-import passport from 'passport';
+import { adminRegister, forgotPassword, login, logout, register, requestVerificationCode, resetPassword, staffRegister, verifyAccount } from '@/contollers/auth.controller';
 
 export const authRouter = Router();
-
 
 authRouter.post(
   '/admin/reg',
   validateRequest(adminRegisterSchema),
-  adminRegister
+  adminRegister,
 );
 
 authRouter.post(
   '/reg',
-  uploadNIN.single('ninPhoto'), 
   validateRequest(registerSchema),
-  register
+  register,
 );
 
 authRouter.post(
@@ -47,109 +38,115 @@ authRouter.post(
   authenticateJWT,
   requireRoles(['ADMIN']),
   validateRequest(staffRegisterSchema),
-  staffRegister
+  staffRegister,
 );
 
 authRouter.post(
   '/login',
   validateRequest(loginSchema),
-  login
+  login,
 );
 
-authRouter.get(
-  '/google',
-  (req, res, next) => {
-    const role = req.query.role as string || 'USER';
-    passport.authenticate('google', {
-      scope: ['profile', 'email'],
-      state: role,
-    })(req, res, next);
+authRouter.post(
+  '/logout',
+  authenticateJWT,
+  logout,
+);
+
+authRouter.get('/google', (req, res, next) => {
+  const role = (req.query.role as string) || 'USER';
+  const validRoles = ['USER', 'MEDICAL_PERSONNEL'];
+
+  if (!validRoles.includes(role)) {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid role. Must be one of: ${validRoles.join(', ')}`,
+    });
   }
-);
 
-authRouter.get(
-  '/google/callback',
-  (req, res, next) => {
-    passport.authenticate('google', {
-      session: false,
-      failureRedirect: '/auth/failure',
-    }, (err: any, data: any) => {
+  passport.authenticate('google', {
+    scope: ['profile', 'email'],
+    state: role,
+    session: false,
+  })(req, res, next);
+});
+
+
+authRouter.get('/google/callback', (req, res, next) => {
+  passport.authenticate(
+    'google',
+    { session: false, failureRedirect: '/api/v1/auth/failure' },
+    (err: any, data: any) => {
       if (err || !data) {
-        console.error(' Google Auth Error:', err?.message || 'No data');
-        return res.redirect(`${process.env.FRONTEND_URL}/login?error=google_auth_failed`);
+        console.error('Google Auth Error:', err?.message || 'No data');
+        return res.redirect(
+          `${process.env.FRONTEND_URL}/login?error=google_auth_failed`,
+        );
       }
 
       const { user, token } = data;
-      
-      // Redirect to frontend with token
-      const redirectUrl = `${process.env.FRONTEND_URL}/auth/callback?token=${token}&user=${encodeURIComponent(JSON.stringify(user))}`;
-      return res.redirect(redirectUrl);
-    })(req, res, next);
-  }
-);
 
-// Google auth failure
-authRouter.get('/failure', (_req, res) => {
-  res.status(401).json({ 
-    success: false, 
-    message: 'Google authentication failed' 
-  });
+      // Redirect to frontend with token + serialized user
+      const redirectUrl =
+        `${process.env.FRONTEND_URL}/auth/callback` +
+        `?token=${encodeURIComponent(token)}` +
+        `&user=${encodeURIComponent(JSON.stringify(user))}`;
+
+      return res.redirect(redirectUrl);
+    },
+  )(req, res, next);
 });
 
-// Google auth success (API response version - for mobile apps)
-authRouter.get(
-  '/google/callback/api',
-  (req, res, next) => {
-    passport.authenticate('google', { 
-      session: false,
-      failureRedirect: '/auth/failure',
-    }, (err: any, data: any) => {
+authRouter.get('/google/callback/api', (req, res, next) => {
+  passport.authenticate(
+    'google',
+    { session: false, failureRedirect: '/api/v1/auth/failure' },
+    (err: any, data: any) => {
       if (err || !data) {
         return res.status(401).json({
           success: false,
-          message: 'Google authentication failed'
+          message: err?.message || 'Google authentication failed',
         });
       }
+
       const { user, token } = data;
-      res.json({
+      return res.json({
         success: true,
         message: 'Google login successful',
-        data: { user, token }
+        data: { user, token },
       });
-    })(req, res, next);
-  }
-);
+    },
+  )(req, res, next);
+});
+
+authRouter.get('/failure', (_req, res) => {
+  res.status(401).json({
+    success: false,
+    message: 'Google authentication failed',
+  });
+});
 
 authRouter.post(
   '/resend',
   validateRequest(requestVerificationSchema),
-  requestVerificationCode
+  requestVerificationCode,
 );
-
 
 authRouter.put(
   '/verify',
   validateRequest(verifyAccountSchema),
-  verifyAccount
+  verifyAccount,
 );
 
 
 authRouter.post(
   '/forgot-password',
   validateRequest(forgotPasswordSchema),
-  forgotPassword
+  forgotPassword,
 );
 
-         
 authRouter.put(
   '/reset-password',
   validateRequest(resetPasswordSchema),
-  resetPassword
-);
-
- 
-authRouter.post(
-  '/logout',
-  authenticateJWT,
-  logout
+  resetPassword,
 );

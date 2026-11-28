@@ -15,8 +15,6 @@ export const userSelect = {
     updatedAt: true,
     lastLogin: true,
     googleId: true,
-
-    
 }
 
 

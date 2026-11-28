@@ -1,4 +1,3 @@
-// prisma/schema.prisma
 generator client {
   provider = "prisma-client-js"
 }
@@ -8,86 +7,47 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/**
+ * ------------------------- ENUMS -------------------------
+ */
+
 enum Role {
   ADMIN
-  VENDOR
-  USER
   STAFF
+  USER // patient
+  MEDICAL_PERSONNEL
 }
 
-enum ListingType {
-  FOR_RENT
-  FOR_SALE
-  FOR_LAND
-  FOR_SHORTLET
+enum Gender {
+  MALE
+  FEMALE
 }
 
-enum PropertyStatus {
-  AVAILABLE
-  OCCUPIED
-  UNDER_MAINTENANCE
-  UNDER_CONSTRUCTION
-  SOLD
-  RENTED
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+  SEPARATED
 }
 
-enum RentDuration {
-  MONTHLY
-  YEARLY
+enum BloodGroup {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
 }
 
-enum ServiceType {
-  ACCOUNTANT
-  LEGAL
-  MORTAGE_BROKER
-  INSURANCE
-  PROPERTY_DEVELOPER
-}
-
-enum ContactStatus {
-  UNREAD
-  READ
-  REPLIED
-  ARCHIVED
-}
-
-enum PropertyListingStatus {
-  PENDING
-  ACTIVE
-  REJECTED
-}
-
-enum PropertyType {
-  RESIDENTIAL
-  COMMERCIAL
-  INDUSTRIAL
-  LAND
-  MIXED_USE
-}
-
-enum BookingStatus {
-  PENDING
-  APPROVED
-  CHECKED_IN
-  CHECKED_OUT
-  CANCELLED
-}
-
-enum PaymentMethod {
-  CASH
-  TRANSFER
-}
-
-enum MediaType {
-  IMAGE
-  VIDEO
-  DOCUMENT
-}
-
-enum DocumentType {
-  NIN
-  IDENTIFICATION
-  PROOF_OF_INCOME
+enum FacilityType {
+  HOSPITAL
+  CLINIC
+  DIAGNOSTIC_CENTER
+  PHARMACY
+  SPECIALIST_CENTER
   OTHER
 }
 
@@ -98,29 +58,12 @@ enum VerificationStatus {
 }
 
 enum NotificationType {
-  PROPERTY_APPROVED
-  PROPERTY_REJECTED
-  NIN_VERIFIED
-  NIN_REJECTED
-  PAYMENT_CONFIRMATION
   GENERAL
-}
-
-enum SatisfactionStatus {
-  SATISFIED
-  NOT_SATISFIED
-  OTHERS
-}
-
-enum InquiryStatus {
-  PENDING
-  ACCEPTED
-  DECLINED
-}
-
-enum MeetingType {
-  VIDEO_CALL
-  IN_PERSON
+  ACCOUNT_VERIFIED
+  PATIENT_ACCESSED
+  RECORD_ADDED
+  VITAL_ADDED
+  PROFILE_UPDATED
 }
 
 enum NotificationChannel {
@@ -136,413 +79,245 @@ enum NotificationPriority {
   URGENT
 }
 
-enum CreditTransactionType {
-  PURCHASE
-  PROPERTY_CREATION
-  FEATURE_PROPERTY
-  REFUND
-  ADMIN_ADJUSTMENT
-  EXPIRY
-}
-
-enum CreditTransactionStatus {
-  PENDING
-  COMPLETED
-  FAILED
-  CANCELLED
-}
-
-enum PaymentStatus {
-  PENDING
-  SUCCESS
-  FAILED
-  ABANDONED
-}
-
-enum ChatType {
-  DIRECT // User <-> User, Vendor <-> Vendor, User <-> Vendor
-  SUPPORT // User/Vendor <-> Admin/Staff
-}
-
-enum ChatSessionStatus {
-  ACTIVE
-  ENDED
-  TRANSFERRED
-}
-
-enum ChatRequestStatus {
-  PENDING
-  ASSIGNED
-  RESOLVED
-  CANCELLED
-  EXPIRED
-}
-
-enum ChatParticipantRole {
-  USER
-  VENDOR
-  STAFF
-  ADMIN
-}
+/**
+ * ------------------------- CORE -------------------------
+ */
 
 model User {
-  id                    String                @id @default(cuid())
-  email                 String                @unique
-  password              String?
-  fullName              String
-  googleId              String?               @unique
-  phone                 String?
-  avatar                String?
-  location              String?
-  role                  Role                  @default(USER)
-  isVerified            Boolean               @default(false)
-  isSuspended           Boolean               @default(false)
-  isDeleted             Boolean               @default(false)
-  deletedAt             DateTime?
-  deletedBy             String?
-  deletionReason        String?
-  lastLogin             DateTime?
-  verificationCode      String?
-  verificationExpires   DateTime?
-  ninPhotoUrl           String?
-  ninVerificationStatus VerificationStatus    @default(PENDING)
-  ninVerifiedAt         DateTime?
-  ninVerifiedBy         String?
-  ninRejectionReason    String?
-  propertyViews         PropertyView[]
-  favorites             Favorite[]
-  inquiries             Inquiry[]             @relation("UserInquiries")
-  vendorInquiries       Inquiry[]             @relation("VendorInquiries")
-  employeeId            String?               @unique
-  department            String?
-  professionalServices  ProfessionalService[]
+  id             String    @id @default(cuid())
+  email          String    @unique
+  password       String?
+  fullName       String
+  googleId       String?   @unique
+  phone          String?
+  avatar         String?
+  role           Role      @default(USER)
+  isVerified     Boolean   @default(false)
+  isSuspended    Boolean   @default(false)
+  isDeleted      Boolean   @default(false)
+  deletedAt      DateTime?
+  deletedBy      String?
+  deletionReason String?
+  lastLogin      DateTime?
 
-  createdAt              DateTime          @default(now())
-  updatedAt              DateTime          @updatedAt
-  properties             Property[]        @relation("PropertyVendor")
-  staffProperties        Property[]        @relation("PropertyStaff")
-  notifications          Notification[]
-  activityLogs           ActivityLog[]
-  documents              Document[]        @relation("UploadedBy")
-  vendorNIN              Document[]        @relation("VendorNIN")
-  vendorShortletBookings ShortletBooking[] @relation("VendorShortletBookings")
-  userShortletBookings   ShortletBooking[] @relation("UserShortletBookings")
-
+  verificationCode       String?
+  verificationExpires    DateTime?
   passwordResetToken     String?
   passwordResetExpiresAt DateTime?
-  vendorAvailabilities   VendorAvailability[]
 
-  chatSessionsInitiated ChatSession[]     @relation("ChatInitiator")
-  chatSessionsAssigned  ChatSession[]     @relation("ChatAssignedTo")
-  chatMessages          ChatMessage[]
-  chatRequests          ChatRequest[]
-  assignedChatRequests  ChatRequest[]     @relation("ChatRequestStaff")
-  chatParticipants      ChatParticipant[]
-  staffStatus           StaffStatus?      @relation("StaffStatus")
+  // Profile completion flag (Google users start incomplete)
+  isProfileComplete Boolean @default(false)
 
-  creditPoints          Int                 @default(0)
-  creditPointsUsed      Int                 @default(0)
-  creditPointsPurchased Int                 @default(0)
-  creditTransactions    CreditTransaction[] @relation("UserCreditTransactions")
-  propertyCreations     CreditTransaction[] @relation("PropertyCreations")
-  creditPurchases       CreditPurchase[]
+  patientProfile          PatientProfile?
+  medicalPersonnelProfile MedicalPersonnelProfile?
+
+  patientDocuments UserDocument[]  @relation("PatientDocuments")
+  medicalRecords   MedicalRecord[] @relation("PatientRecords")
+  vitalRecords     VitalRecord[]   @relation("PatientVitals")
+  hospitalVisits   HospitalVisit[] @relation("PatientHospitalVisits")
+
+  accessLogsAsPersonnel AccessLog[] @relation("AccessLogPersonnel")
+  accessLogsAsPatient   AccessLog[] @relation("AccessLogPatient")
+
+  notifications Notification[]
+  activityLogs  ActivityLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([email])
   @@index([role])
   @@index([isVerified])
   @@index([isSuspended])
-  @@index([ninVerificationStatus])
-  @@index([employeeId])
+  @@index([googleId])
 }
 
-model CreditTransaction {
-  id                String                  @id @default(cuid())
-  transactionNumber String                  @unique
-  userId            String
-  user              User                    @relation("UserCreditTransactions", fields: [userId], references: [id], onDelete: Cascade)
-  type              CreditTransactionType
-  status            CreditTransactionStatus @default(PENDING)
-  points            Int
-  balanceBefore     Int
-  balanceAfter      Int
+model PatientProfile {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  amountPaid       Decimal?       @db.Decimal(14, 2)
-  currency         String         @default("NGN")
-  paymentReference String? // Paystack reference
-  paymentStatus    PaymentStatus?
-  paymentMethod    String? // "paystack", "card", "bank_transfer"
-  propertyId       String?
-  property         Property?      @relation(fields: [propertyId], references: [id])
+  patientId  String @unique // public ID e.g. PAT-A1B2C3
+  accessCode String @unique // 8-char code shared with doctors
 
+  dateOfBirth        DateTime
+  gender             Gender
+  address            String
+  maritalStatus      MaritalStatus
+  bloodGroup         BloodGroup?
+  allergies          String[]
+  healthConditions   String[]
+  recentMedicalTests String[]
+  medications        String[]
+  weight             Float? // kg
+  height             Float? // cm
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([patientId])
+  @@index([accessCode])
+}
+
+model MedicalPersonnelProfile {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  hospitalName        String
+  dateOfIncorporation DateTime
+  facilityType        FacilityType
+  hospitalAddress     String
+  branches            String[]
+  workHours           Json // { monday: "09:00-17:00", ... } or [{day, from, to}]
+
+  // License / verification (recommended to gate patient access)
+  licenseNumber      String?
+  verificationStatus VerificationStatus @default(PENDING)
+  verifiedAt         DateTime?
+  verifiedBy         String?
+  rejectionReason    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([hospitalName])
+  @@index([verificationStatus])
+}
+
+/**
+ * ------------------------- MEDICAL DATA -------------------------
+ */
+
+model UserDocument {
+  id        String @id @default(cuid())
+  patientId String
+  patient   User   @relation("PatientDocuments", fields: [patientId], references: [id], onDelete: Cascade)
+
+  name      String
+  type      String // "lab_result" | "prescription" | "scan" | "other"
+  url       String
+  key       String
+  size      Int
+  mimeType  String
+  container String?
+
+  medicalRecordId String?
+  medicalRecord   MedicalRecord? @relation(fields: [medicalRecordId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([patientId])
+  @@index([medicalRecordId])
+}
+
+model MedicalRecord {
+  id        String @id @default(cuid())
+  patientId String
+  patient   User   @relation("PatientRecords", fields: [patientId], references: [id], onDelete: Cascade)
+
+  title       String
   description String?
-  metadata    Json?
+  recordType  String // "diagnosis" | "lab_result" | "prescription" | "surgery" | "other"
+  recordDate  DateTime
+  doctorName  String?
+  hospitalId  String?
+  hospital    Hospital? @relation(fields: [hospitalId], references: [id])
 
-  expiresAt DateTime? // When this credit expires (for purchases)
-  expiredAt DateTime? // When this credit was expired
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  propertyCreator   User?           @relation("PropertyCreations", fields: [propertyCreatorId], references: [id], onDelete: SetNull)
-  propertyCreatorId String?
-  creditPurchase    CreditPurchase?
-
-  @@index([userId])
-  @@index([propertyCreatorId])
-  @@index([type])
-  @@index([status])
-  @@index([paymentReference])
-  @@index([createdAt])
-  @@index([expiresAt])
-}
-
-model Property {
-  id             String                @id @default(cuid())
-  name           String
-  description    String?
-  type           PropertyType
-  listingType    ListingType
-  status         PropertyStatus        @default(AVAILABLE)
-  listingStatus  PropertyListingStatus @default(PENDING)
-  rentAmount     Float?
-  salePrice      Float?
-  landFee        Float?
-  shortletAmount Float?
-
-  propertyLandMark String?
-  distance         String?
-  furnished        Boolean       @default(false)
-  rentDuration     RentDuration?
-
-  checkInTime        String?
-  checkOutTime       String?
-  houseRules         Json?
-  cancellationPolicy String?
-
-  chatSessions ChatSession[]
-
-  address   String
-  city      String
-  state     String
-  country   String
-  zipCode   String
-  size      Float?
-  sizeUnit  String? @default("sqft")
-  bedrooms  Int?
-  bathrooms Float?
-  yearBuilt Int?
-  amenities Json?
-  vendorId  String
-  vendor    User    @relation("PropertyVendor", fields: [vendorId], references: [id], onDelete: Cascade)
-
-  staffId      String?
-  staff        User?          @relation("PropertyStaff", fields: [staffId], references: [id])
-  views        PropertyView[]
-  viewCount    Int            @default(0)
-  inquiryCount Int            @default(0)
-  favorites    Favorite[]
-  inquiries    Inquiry[]
-
-  documents        Document[]
-  media            Media[]
-  shortletBookings ShortletBooking[]
-
-  isFeatured         Boolean             @default(false)
-  featuredAt         DateTime?
-  featuredUntil      DateTime?
-  featuredBy         String?
-  creditTransactions CreditTransaction[]
+  documents UserDocument[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  reviewedBy      String?
-  reviewedAt      DateTime?
-  rejectionReason String?
-
-  @@index([vendorId])
-  @@index([staffId])
-  @@index([status])
-  @@index([listingType])
-  @@index([listingStatus])
-  @@index([city, state])
+  @@index([patientId])
+  @@index([recordType])
+  @@index([recordDate])
 }
 
-model ProfessionalService {
-  id                String        @id @default(cuid())
-  requestNumber     String        @unique
-  userId            String?
-  user              User?         @relation(fields: [userId], references: [id])
-  fullName          String
-  email             String
-  phone             String?
-  serviceType       ServiceType
-  consultationDate  DateTime
-  propertyReference String?
-  message           String
-  status            ContactStatus @default(UNREAD)
-  adminNotes        String?
-  respondedAt       DateTime?
-  respondedBy       String?
-  documents         Document[]    @relation("ProfessionalServiceDocuments")
+model VitalRecord {
+  id        String @id @default(cuid())
+  patientId String
+  patient   User   @relation("PatientVitals", fields: [patientId], references: [id], onDelete: Cascade)
+
+  bloodPressure    String? // "120/80"
+  heartRate        Int? // bpm
+  temperature      Float? // celsius
+  respiratoryRate  Int?
+  oxygenSaturation Int? // %
+  weight           Float? // kg
+  height           Float? // cm
+  bloodSugar       Float? // mg/dL
+  notes            String?
+
+  recordedAt DateTime @default(now())
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([userId])
-  @@index([email])
-  @@index([serviceType])
-  @@index([status])
-  @@index([createdAt])
+  @@index([patientId])
+  @@index([recordedAt])
 }
 
-model NewsletterSubscriber {
-  id                String    @id @default(cuid())
-  name              String
-  email             String    @unique
-  isSubscribed      Boolean   @default(true)
-  subscribedAt      DateTime  @default(now())
-  unsubscribedAt    DateTime?
-  unsubscribeReason String?
-  unsubscribeToken  String    @unique
+model Hospital {
+  id           String        @id @default(cuid())
+  name         String
+  address      String
+  phone        String?
+  email        String?
+  website      String?
+  facilityType FacilityType?
+
+  visits  HospitalVisit[]
+  records MedicalRecord[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([email])
-  @@index([isSubscribed])
-  @@index([createdAt])
+  @@index([name])
 }
 
-model Contact {
-  id            String        @id @default(cuid())
-  contactNumber String        @unique
-  fullName      String
-  email         String
-  subject       String
-  message       String
-  status        ContactStatus @default(UNREAD)
-  adminNotes    String?
-  repliedAt     DateTime?
-  repliedBy     String?
+model HospitalVisit {
+  id        String @id @default(cuid())
+  patientId String
+  patient   User   @relation("PatientHospitalVisits", fields: [patientId], references: [id], onDelete: Cascade)
+
+  hospitalId String
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  visitDate  DateTime
+  reason     String?
+  doctorName String?
+  notes      String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([email])
-  @@index([status])
-  @@index([createdAt])
+  @@index([patientId])
+  @@index([hospitalId])
+  @@index([visitDate])
 }
 
-model CreditPointSettings {
-  id                          String @id @default(cuid())
-  newVendorBonusPoints        Int    @default(10)
-  newVendorBonusExpiryDays    Int    @default(30)
-  propertyCreationCost        Int    @default(5)
-  featurePropertyCost         Int    @default(10)
-  featurePropertyDurationDays Int    @default(30)
-  minimumPurchasePoints       Int    @default(10)
-  pricePerPoint               Float  @default(500)
-  currency                    String @default("NGN")
+model AccessLog {
+  id                 String @id @default(cuid())
+  medicalPersonnelId String
+  medicalPersonnel   User   @relation("AccessLogPersonnel", fields: [medicalPersonnelId], references: [id], onDelete: Cascade)
 
-  isActive  Boolean  @default(true)
-  updatedBy String
-  updatedAt DateTime @updatedAt
-  createdAt DateTime @default(now())
-}
+  patientId String
+  patient   User   @relation("AccessLogPatient", fields: [patientId], references: [id], onDelete: Cascade)
 
-model CreditPurchase {
-  id             String @id @default(cuid())
-  purchaseNumber String @unique
-  userId         String
-  user           User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  points                   Int
-  amountPaid               Decimal            @db.Decimal(14, 2)
-  currency                 String             @default("NGN")
-  paystackReference        String             @unique
-  paystackAccessCode       String?
-  paystackAuthorizationUrl String?
-  paymentStatus            PaymentStatus      @default(PENDING)
-  creditTransactionId      String?            @unique
-  creditTransaction        CreditTransaction? @relation(fields: [creditTransactionId], references: [id])
-  metadata                 Json?
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  paidAt    DateTime?
-
-  @@index([userId])
-  @@index([paystackReference])
-  @@index([paymentStatus])
-  @@index([createdAt])
-}
-
-model PropertyView {
-  id         String   @id @default(cuid())
-  propertyId String
-  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  viewerId   String?
-  viewer     User?    @relation(fields: [viewerId], references: [id], onDelete: SetNull)
+  accessedAt DateTime @default(now())
   ipAddress  String?
   userAgent  String?
-  referrer   String?
-  sessionId  String?
-  viewedAt   DateTime @default(now())
 
-  @@index([propertyId])
-  @@index([viewedAt])
-  @@index([viewerId])
-  @@index([sessionId])
+  @@index([medicalPersonnelId])
+  @@index([patientId])
+  @@index([accessedAt])
 }
 
-model Media {
-  id        String    @id @default(cuid())
-  name      String
-  type      MediaType
-  url       String
-  key       String
-  size      Int
-  mimeType  String
-  container String?
-  isPrimary Boolean   @default(false)
-
-  propertyId String?
-  property   Property? @relation(fields: [propertyId], references: [id])
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([propertyId])
-}
-
-model Document {
-  id        String       @id @default(cuid())
-  name      String
-  type      DocumentType
-  url       String
-  key       String
-  size      Int
-  mimeType  String
-  container String?
-
-  propertyId String?
-  property   Property? @relation(fields: [propertyId], references: [id])
-
-  uploadedById          String
-  uploadedBy            User                 @relation("UploadedBy", fields: [uploadedById], references: [id], onDelete: Cascade)
-  vendorId              String?
-  vendor                User?                @relation("VendorNIN", fields: [vendorId], references: [id])
-  professionalServiceId String?
-  professionalService   ProfessionalService? @relation("ProfessionalServiceDocuments", fields: [professionalServiceId], references: [id])
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([propertyId])
-  @@index([uploadedById])
-  @@index([vendorId])
-}
+/**
+ * ------------------------- GENERIC / SUPPORT -------------------------
+ */
 
 model Notification {
   id      String           @id @default(cuid())
@@ -555,12 +330,8 @@ model Notification {
   read    Boolean          @default(false)
   readAt  DateTime?
 
-  channel     NotificationChannel  @default(IN_APP)
-  priority    NotificationPriority @default(NORMAL)
-  sentAt      DateTime?
-  deliveredAt DateTime?
-  bulkId      String?
-  isBulk      Boolean              @default(false)
+  channel  NotificationChannel  @default(IN_APP)
+  priority NotificationPriority @default(NORMAL)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
@@ -568,35 +339,6 @@ model Notification {
   @@index([userId])
   @@index([read])
   @@index([createdAt])
-  @@index([bulkId])
-  @@index([channel])
-  @@index([priority])
-}
-
-model BulkNotification {
-  id             String               @id @default(cuid())
-  bulkId         String               @unique
-  title          String
-  message        String
-  channel        NotificationChannel
-  priority       NotificationPriority
-  targetAudience String
-  targetUserIds  String[]
-  targetRoles    String[]
-
-  sentCount      Int @default(0)
-  deliveredCount Int @default(0)
-  failedCount    Int @default(0)
-
-  sentBy String // Admin ID who sent it
-  sentAt DateTime @default(now())
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([bulkId])
-  @@index([sentAt])
-  @@index([targetAudience])
 }
 
 model ActivityLog {
@@ -620,64 +362,6 @@ model ActivityLog {
   @@index([action])
 }
 
-model VendorAvailability {
-  id          String   @id @default(cuid())
-  vendorId    String
-  vendor      User     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  date        DateTime
-  startTime   String
-  endTime     String
-  isActive    Boolean  @default(true)
-  isRecurring Boolean  @default(false)
-  dayOfWeek   Int?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([vendorId, date, startTime, endTime])
-  @@index([vendorId])
-  @@index([date])
-  @@index([isActive])
-}
-
-model ShortletBooking {
-  id             String        @id @default(cuid())
-  bookingNumber  String        @unique
-  propertyId     String
-  property       Property      @relation(fields: [propertyId], references: [id])
-  vendorId       String
-  vendor         User          @relation("VendorShortletBookings", fields: [vendorId], references: [id], onDelete: Cascade)
-  guestFirstName String
-  guestLastName  String
-  guestEmail     String
-  guestPhone     String?
-  adultCount     Int           @default(1)
-  childCount     Int           @default(0)
-  checkInDate    DateTime
-  checkOutDate   DateTime
-  totalNights    Int
-  paymentMethod  PaymentMethod
-  totalAmount    Float
-  currency       String        @default("NGN")
-  status         BookingStatus @default(PENDING)
-  userId         String?
-  user           User?         @relation("UserShortletBookings", fields: [userId], references: [id], onDelete: SetNull)
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  checkedInAt    DateTime?
-  checkedOutAt   DateTime?
-  cancelledAt    DateTime?
-  approvedAt     DateTime?
-  approvedBy     String?
-
-  @@index([propertyId])
-  @@index([vendorId])
-  @@index([status])
-  @@index([checkInDate])
-  @@index([checkOutDate])
-  @@index([guestEmail])
-}
-
 model PlatformSettings {
   id          String   @id @default(cuid())
   key         String   @unique
@@ -697,226 +381,4 @@ model SystemConfig {
   updatedBy   String
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())
-}
-
-model Favorite {
-  id         String   @id @default(cuid())
-  userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  propertyId String
-  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  createdAt  DateTime @default(now())
-
-  @@unique([userId, propertyId])
-  @@index([userId])
-  @@index([propertyId])
-}
-
-model Inquiry {
-  id            String   @id @default(cuid())
-  inquiryNumber String   @unique
-  userId        String
-  user          User     @relation("UserInquiries", fields: [userId], references: [id], onDelete: Cascade)
-  propertyId    String
-  property      Property @relation(fields: [propertyId], references: [id])
-  vendorId      String
-  vendor        User     @relation("VendorInquiries", fields: [vendorId], references: [id], onDelete: Cascade)
-
-  name        String
-  location    String
-  message     String
-  meetingType MeetingType
-
-  satisfactionStatus  SatisfactionStatus?
-  satisfactionComment String?
-
-  proposedDate  DateTime?
-  scheduledDate DateTime?
-
-  status       InquiryStatus @default(PENDING)
-  isCompleted  Boolean       @default(false)
-  completedAt  DateTime?
-  responseNote String?
-
-  viewedAt    DateTime?
-  respondedAt DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([userId])
-  @@index([propertyId])
-  @@index([vendorId])
-  @@index([status])
-  @@index([createdAt])
-}
-
-model ChatParticipant {
-  id        String              @id @default(cuid())
-  sessionId String
-  session   ChatSession         @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role      ChatParticipantRole
-  joinedAt  DateTime            @default(now())
-  leftAt    DateTime?
-  isActive  Boolean             @default(true)
-
-  @@unique([sessionId, userId])
-  @@index([userId])
-  @@index([sessionId])
-}
-
-model ChatSession {
-  id            String            @id @default(cuid())
-  sessionNumber String            @unique
-  type          ChatType
-  status        ChatSessionStatus @default(ACTIVE)
-  agoraChannel  String            @unique // Agora channel name
-
-  // Who initiated
-  initiatorId   String
-  initiator     User                @relation("ChatInitiator", fields: [initiatorId], references: [id], onDelete: Cascade)
-  initiatorRole ChatParticipantRole
-
-  // For support chats - the assigned staff/admin
-  assignedToId String?
-  assignedTo   User?   @relation("ChatAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
-
-  // Related property (if applicable)
-  propertyId String?
-  property   Property? @relation(fields: [propertyId], references: [id])
-
-  // Session metadata
-  subject       String?
-  lastMessage   String?
-  lastMessageAt DateTime?
-
-  participants ChatParticipant[]
-  messages     ChatMessage[]
-  request      ChatRequest?
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  endedAt   DateTime?
-  endedBy   String?
-
-  @@index([initiatorId])
-  @@index([assignedToId])
-  @@index([status])
-  @@index([type])
-  @@index([agoraChannel])
-  @@index([createdAt])
-}
-
-model ChatMessage {
-  id         String              @id @default(cuid())
-  sessionId  String
-  session    ChatSession         @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  senderId   String
-  sender     User                @relation(fields: [senderId], references: [id], onDelete: Cascade)
-  senderRole ChatParticipantRole
-
-  //Encrypted fields
-  content      String // Encrypted content
-  encryptedKey String? // Data Encryption Key (DEK) encrypted with KEK
-  iv           String // Initialization Vector
-  authTag      String // Authentication tag for GCM
-
-  // Metadata
-  messageType     String  @default("text")
-  metadata        String? // Encrypted metadata (JSON string)
-  metadataIv      String? // IV for metadata encryption
-  metadataAuthTag String?
-  contentHash     String?
-  agoraMsgId      String?
-
-  // Status
-  isRead    Boolean   @default(false)
-  readAt    DateTime?
-  isDeleted Boolean   @default(false)
-  deletedAt DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([sessionId])
-  @@index([senderId])
-  @@index([createdAt])
-  @@index([isRead])
-  @@index([contentHash])
-}
-
-model EncryptionKey {
-  id           String  @id @default(cuid())
-  keyId        String  @unique
-  encryptedKey String
-  algorithm    String  @default("aes-256-gcm")
-  isActive     Boolean @default(true)
-  isPrimary    Boolean @default(false)
-
-  rotatedAt DateTime?
-  expiresAt DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([isActive])
-  @@index([isPrimary])
-}
-
-model ChatRequest {
-  id            String      @id @default(cuid())
-  requestNumber String      @unique
-  sessionId     String      @unique
-  session       ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-
-  userId   String
-  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userRole ChatParticipantRole
-
-  subject     String
-  description String?
-  priority    String  @default("NORMAL") // LOW, NORMAL, HIGH, URGENT
-
-  status ChatRequestStatus @default(PENDING)
-
-  // Assignment tracking
-  assignedStaffId String?
-  assignedStaff   User?     @relation("ChatRequestStaff", fields: [assignedStaffId], references: [id], onDelete: SetNull)
-  assignedAt      DateTime?
-  resolvedAt      DateTime?
-  cancelledAt     DateTime?
-
-  // Transfer history
-  transferHistory Json? // Track transfers between staff
-  resolutionNote  String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([userId])
-  @@index([assignedStaffId])
-  @@index([status])
-  @@index([createdAt])
-}
-
-model StaffStatus {
-  id      String @id @default(cuid())
-  staffId String @unique
-  staff   User   @relation("StaffStatus", fields: [staffId], references: [id], onDelete: Cascade)
-
-  isOnline    Boolean @default(false)
-  isAvailable Boolean @default(true) // Can take new chats
-  activeChats Int     @default(0)
-  maxChats    Int     @default(3) // Max concurrent chats
-
-  lastSeen DateTime @default(now())
-  socketId String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([isOnline])
-  @@index([isAvailable])
 }
