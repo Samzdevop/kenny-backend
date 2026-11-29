@@ -10,11 +10,12 @@ import { MailInterface } from "../interfaces/mail.interfaces";
 import { ForbiddenError } from "../errors/ForbiddenError";
 import { render } from "../utils/mailTemplate";
 import { compareDates } from "../utils/dateExpiration";
-import { sendGraphMail } from "../services/mail.services";
+// import { sendGraphMail } from "../services/mail.services";
 import Logger from "../config/logger";
-import { uploadToAzure, STORAGE_CONTAINERS } from "../config/upload";
+// import { uploadToAzure, STORAGE_CONTAINERS } from "../config/upload";
 import { Role, VerificationStatus } from "@prisma/client";
 import { userSelect } from "../prisma/selects";
+import { generateUniquePatientCredentials } from "../utils/patientIds.util";
 
 
 export const adminRegister = async (
@@ -61,7 +62,7 @@ export const adminRegister = async (
       html,
     };
 
-    if (process.env.NODE_ENV !== "test") await sendGraphMail(mailOptions);
+    // if (process.env.NODE_ENV !== "test") await sendGraphMail(mailOptions);
 
     sendSuccessResponse(res, 'Admin account successfully created. Please check your email for verification code.', {}, 201);
   } catch (error) {
@@ -147,7 +148,7 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
         text: `Your verification code is ${verificationCode}`,
         html,
       };
-      await sendGraphMail(mailOptions);
+      // await sendGraphMail(mailOptions);
     } catch (emailError) {
       Logger.error(`Failed to send verification email to ${email}:`, emailError);
     }
@@ -165,88 +166,88 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
 
 
 
-export const staffRegister = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    const { email, fullName, password, phone, location, employeeId, department } = req.body;
-    const user = req.user as any;
+// export const staffRegister = async (
+//   req: Request,
+//   res: Response,
+//   next: NextFunction
+// ): Promise<void> => {
+//   try {
+//     const { email, fullName, password, phone, location, employeeId, department } = req.body;
+//     const user = req.user as any;
 
-    if (user.role !== Role.ADMIN) {
-      throw new ForbiddenError("Only admins can create staff accounts");
-    }
+//     if (user.role !== Role.ADMIN) {
+//       throw new ForbiddenError("Only admins can create staff accounts");
+//     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
-      throw new ForbiddenError("User already registered!");
-    }
+//     const existingUser = await prisma.user.findUnique({ where: { email } });
+//     if (existingUser) {
+//       throw new ForbiddenError("User already registered!");
+//     }
 
-    const existingEmployeeId = await prisma.user.findUnique({
-      where: { employeeId }
-    });
-    if (existingEmployeeId) {
-      throw new ForbiddenError("Employee ID already exists!");
-    }
+//     const existingEmployeeId = await prisma.user.findFirst({
+//       where: { employeeId }
+//     });
+//     if (existingEmployeeId) {
+//       throw new ForbiddenError("Employee ID already exists!");
+//     }
 
-    const hashedPassword = await hash(password);
-    const verificationCode = generateVerificationCode();
+//     const hashedPassword = await hash(password);
+//     const verificationCode = generateVerificationCode();
 
-    const newStaff = await prisma.user.create({
-      data: {
-        email,
-        password: hashedPassword,
-        fullName,
-        phone,
-        location,
-        role: 'STAFF',
-        employeeId,
-        department,
-        isVerified: true,
-        verificationCode,
-        verificationExpires: new Date(Date.now() + 30 * 60 * 1000)
-      }
-    });
+//     const newStaff = await prisma.user.create({
+//       data: {
+//         email,
+//         password: hashedPassword,
+//         fullName,
+//         phone,
+//         location,
+//         role: 'STAFF',
+//         employeeId,
+//         department,
+//         isVerified: true,
+//         verificationCode,
+//         verificationExpires: new Date(Date.now() + 30 * 60 * 1000)
+//       }
+//     });
 
-    try {
-      await WelcomeService.sendWelcomeNotification(newStaff.id, newStaff.role);
-    } catch (error) {
-      Logger.error(`Failed to send welcome notification to ${email}:`, error);
-    }
+//     // try {
+//     //   await WelcomeService.sendWelcomeNotification(newStaff.id, newStaff.role);
+//     // } catch (error) {
+//     //   Logger.error(`Failed to send welcome notification to ${email}:`, error);
+//     // }
 
 
-    try {
-      const html = await render("verification", {
-        fullName,
-        verificationCode,
-        currentYear: new Date().getFullYear(),
-      });
+//     try {
+//       const html = await render("verification", {
+//         fullName,
+//         verificationCode,
+//         currentYear: new Date().getFullYear(),
+//       });
 
-      const mailOptions: MailInterface = {
-        to: email,
-        from: `"Property Ark" ${process.env.SENDER_EMAIL}`,
-        subject: "Verify your Staff Account",
-        text: `Your verification code is ${verificationCode}`,
-        html,
-      };
+//       const mailOptions: MailInterface = {
+//         to: email,
+//         from: `"Property Ark" ${process.env.SENDER_EMAIL}`,
+//         subject: "Verify your Staff Account",
+//         text: `Your verification code is ${verificationCode}`,
+//         html,
+//       };
 
-      await sendGraphMail(mailOptions);
-      Logger.info(`Verification email sent to ${email}`);
-    } catch (emailError) {
-      Logger.error(`Failed to send verification email to ${email}:`, emailError);
-    }
+//       // await sendGraphMail(mailOptions);
+//       Logger.info(`Verification email sent to ${email}`);
+//     } catch (emailError) {
+//       Logger.error(`Failed to send verification email to ${email}:`, emailError);
+//     }
 
-    sendSuccessResponse(
-      res,
-      "Staff account created successfully. Please check your email for verification code.",
-      {},
-      201
-    );
-  } catch (error) {
-    next(error);
-  }
-};
+//     sendSuccessResponse(
+//       res,
+//       "Staff account created successfully. Please check your email for verification code.",
+//       {},
+//       201
+//     );
+//   } catch (error) {
+//     next(error);
+//   }
+// };
 
 
 export const googleAuthCallback = async (
@@ -375,12 +376,12 @@ export const verifyAccount = async (
             },
         });
 
-        try {
-          await WelcomeService.sendWelcomeNotification(user.id, user.role);
-          Logger.info(`Welcome notification sent to newly verified user: ${email}`);
-        } catch (error) {
-          Logger.error(`Failed to send welcome notification to ${email}:`, error);
-        }
+        // try {
+        //   await WelcomeService.sendWelcomeNotification(user.id, user.role);
+        //   Logger.info(`Welcome notification sent to newly verified user: ${email}`);
+        // } catch (error) {
+        //   Logger.error(`Failed to send welcome notification to ${email}:`, error);
+        // }
         sendSuccessResponse(res, "Account verification successful");
     } catch (error) {
       next(error);
@@ -423,7 +424,7 @@ export const requestVerificationCode = async (
       html,
     };
 
-    if (process.env.NODE_ENV !== "test") await sendGraphMail(mailOptions);
+    // if (process.env.NODE_ENV !== "test") await sendGraphMail(mailOptions);
 
     sendSuccessResponse(res, "Verification code successfully sent");
   } catch (error) {
@@ -432,39 +433,39 @@ export const requestVerificationCode = async (
 };
 
 
-export const forgotPassword = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-    try {
-        const { email } = req.body;
-        await PasswordResetService.requestPasswordReset(email);
-        sendSuccessResponse(
-        res,
-        "If the email address is associated with an account, password reset instructions have been sent.",
-        {},
-        200
-        );
-    } catch (error) {
-        next(error);
-    }
-};
+// export const forgotPassword = async (
+//   req: Request,
+//   res: Response,
+//   next: NextFunction
+// ): Promise<void> => {
+//     try {
+//         const { email } = req.body;
+//         await PasswordResetService.requestPasswordReset(email);
+//         sendSuccessResponse(
+//         res,
+//         "If the email address is associated with an account, password reset instructions have been sent.",
+//         {},
+//         200
+//         );
+//     } catch (error) {
+//         next(error);
+//     }
+// };
 
 
-export const resetPassword = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    const { email, token, password } = req.body;
-    await PasswordResetService.resetPassword(email, token, password);
-    sendSuccessResponse(res, "Password has been reset successfully. Please log in with your new password.");
-  } catch (error) {
-    next(error);
-  }
-};
+// export const resetPassword = async (
+//   req: Request,
+//   res: Response,
+//   next: NextFunction
+// ): Promise<void> => {
+//   try {
+//     const { email, token, password } = req.body;
+//     await PasswordResetService.resetPassword(email, token, password);
+//     sendSuccessResponse(res, "Password has been reset successfully. Please log in with your new password.");
+//   } catch (error) {
+//     next(error);
+//   }
+// };
 
 
 export const logout = async (
