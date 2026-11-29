@@ -40,7 +40,7 @@ export const adminRegister = async (
         password: hashedPassword,
         fullName,
         phone,
-        location,
+        // location,
         role: 'ADMIN',
         isVerified: false,
         verificationCode,

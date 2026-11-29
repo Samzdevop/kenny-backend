@@ -12,8 +12,6 @@ const logger_1 = __importDefault(require("./logger"));
 const client_1 = require("@prisma/client");
 const dotenv_1 = __importDefault(require("dotenv"));
 const selects_1 = require("../prisma/selects");
-const creditPoint_service_1 = require("../services/creditPoint.service");
-const welcome_service_1 = require("../services/welcome.service");
 dotenv_1.default.config();
 passport_1.default.use(new passport_jwt_1.Strategy({
     jwtFromRequest: passport_jwt_1.ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -53,85 +51,58 @@ passport_1.default.use(new passport_google_oauth20_1.Strategy({
     passReqToCallback: true,
 }, async (req, _accessToken, _refreshToken, profile, done) => {
     try {
-        logger_1.default.info(`Google auth attempt for email: ${profile.emails?.[0]?.value}`);
-        const role = req.query.role || 'USER';
-        if (!['USER', 'VENDOR'].includes(role)) {
+        // Read role from state param (state is forwarded through passport)
+        const stateRole = req.query.state || req.query.role || 'USER';
+        if (!['USER', 'MEDICAL_PERSONNEL'].includes(stateRole)) {
             return done(new Error('Invalid role selected'), false);
         }
         const email = profile.emails?.[0]?.value;
-        if (!email) {
+        if (!email)
             return done(new Error('No email found in Google profile'), false);
-        }
         let user = await prisma_1.default.user.findFirst({
-            where: {
-                OR: [
-                    { email: email },
-                    { googleId: profile.id }
-                ]
-            },
+            where: { OR: [{ email }, { googleId: profile.id }] },
         });
         if (user) {
             if (!user.googleId) {
                 user = await prisma_1.default.user.update({
                     where: { id: user.id },
-                    data: { googleId: profile.id }
+                    data: { googleId: profile.id },
                 });
             }
-            if (user.isSuspended) {
-                return done(new Error('Account has been suspended'), false);
-            }
-            if (!user.isVerified && !user.googleId) {
-                return done(new Error('Account not verified. Please verify your email first.'), false);
-            }
-            logger_1.default.info(`User logged in via Google: ${user.email}`);
+            if (user.isSuspended)
+                return done(new Error('Account suspended'), false);
         }
         else {
-            const fullName = profile.displayName || profile.name?.givenName || 'Google User';
-            const avatar = profile.photos?.[0]?.value || null;
+            // New Google user — create user shell, DO NOT create profile
             user = await prisma_1.default.user.create({
                 data: {
                     googleId: profile.id,
-                    email: email,
-                    fullName: fullName,
-                    avatar: avatar,
-                    role: role,
+                    email,
+                    fullName: profile.displayName || profile.name?.givenName || 'Google User',
+                    avatar: profile.photos?.[0]?.value || null,
+                    role: stateRole === 'MEDICAL_PERSONNEL' ? client_1.Role.MEDICAL_PERSONNEL : client_1.Role.USER,
                     isVerified: true,
                     password: null,
-                    location: null,
-                    phone: null,
+                    isProfileComplete: false, // frontend must complete profile next
                 },
             });
-            logger_1.default.info(`New user created via Google: ${user.email} with role: ${role}`);
-            if (role === client_1.Role.VENDOR) {
-                try {
-                    await creditPoint_service_1.CreditPointService.awardNewVendorBonus(user.id);
-                }
-                catch (error) {
-                    logger_1.default.error(`Failed to award welcome bonus to ${user.email}:`, error);
-                }
-            }
-            try {
-                await welcome_service_1.WelcomeService.sendWelcomeNotification(user.id, user.role);
-            }
-            catch (error) {
-                logger_1.default.error(`Failed to send welcome notification to ${user.email}:`, error);
-            }
+            logger_1.default.info(`New Google user created: ${email} role=${stateRole}`);
         }
-        const token = (0, generateToken_1.default)({
-            id: user.id,
-            email: user.email,
+        const token = (0, generateToken_1.default)({ id: user.id, email: user.email });
+        return done(null, {
+            user: {
+                id: user.id,
+                email: user.email,
+                fullName: user.fullName,
+                role: user.role,
+                avatar: user.avatar,
+                isVerified: user.isVerified,
+                isProfileComplete: user.isProfileComplete,
+                googleId: user.googleId,
+                createdAt: user.createdAt,
+            },
+            token,
         });
-        const userData = {
-            id: user.id,
-            email: user.email,
-            fullName: user.fullName,
-            role: user.role,
-            avatar: user.avatar,
-            isVerified: user.isVerified,
-            googleId: user.googleId,
-            createdAt: user.createdAt,
-        };
-        return done(null, { user: userData, token });
     }
     catch (error) {
         logger_1.default.error('Google authentication error:', error);

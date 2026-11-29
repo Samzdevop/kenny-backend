@@ -17,7 +17,7 @@ import {
   staffRegisterSchema,
   verifyAccountSchema,
 } from '../schemas/auth.schemas';
-import { adminRegister, forgotPassword, login, logout, register, requestVerificationCode, resetPassword, staffRegister, verifyAccount } from '@/contollers/auth.controller';
+import { adminRegister, login, logout, register, requestVerificationCode, verifyAccount } from '@/contollers/auth.controller';
 
 export const authRouter = Router();
 
@@ -31,14 +31,6 @@ authRouter.post(
   '/reg',
   validateRequest(registerSchema),
   register,
-);
-
-authRouter.post(
-  '/reg/staff',
-  authenticateJWT,
-  requireRoles(['ADMIN']),
-  validateRequest(staffRegisterSchema),
-  staffRegister,
 );
 
 authRouter.post(
@@ -136,17 +128,4 @@ authRouter.put(
   '/verify',
   validateRequest(verifyAccountSchema),
   verifyAccount,
-);
-
-
-authRouter.post(
-  '/forgot-password',
-  validateRequest(forgotPasswordSchema),
-  forgotPassword,
-);
-
-authRouter.put(
-  '/reset-password',
-  validateRequest(resetPasswordSchema),
-  resetPassword,
 );

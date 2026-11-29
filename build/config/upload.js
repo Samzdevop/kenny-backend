@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.uploadNIN = exports.uploadAvatar = exports.deleteFile = exports.getFileUrl = exports.uploadMultipleToAzure = exports.uploadToAzure = exports.upload = exports.UPLOADS_PATH = exports.STORAGE_CONTAINERS = void 0;
+exports.uploadDocument = exports.uploadNIN = exports.uploadAvatar = exports.deleteFile = exports.getFileUrl = exports.uploadMultipleToAzure = exports.uploadToAzure = exports.upload = exports.UPLOADS_PATH = exports.STORAGE_CONTAINERS = void 0;
 const multer_1 = __importDefault(require("multer"));
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
@@ -12,11 +12,9 @@ const client_s3_1 = require("@aws-sdk/client-s3");
 const multer_s3_1 = __importDefault(require("multer-s3"));
 const uuid_1 = require("uuid");
 exports.STORAGE_CONTAINERS = {
-    PROPERTY_PHOTOS: 'property-photos',
-    PROPERTY_VIDEOS: 'property-videos',
-    PROPERTY_DOCUMENTS: 'property-documents',
     USER_AVATARS: 'user-avatars',
-    NIN_DOCUMENTS: 'nin-documents'
+    USER_DOCUMENTS: 'user-documents',
+    MEDICAL_DOCUMENTS: 'medical-documents'
 };
 exports.UPLOADS_PATH = path_1.default.join(process.cwd(), "uploads");
 const storageDriver = process.env.STORAGE_DRIVER || 'local';
@@ -25,7 +23,6 @@ const storageConfig = {
     uploadsFolder: path_1.default.resolve(__dirname, '..', '..', 'uploads')
 };
 let storage;
-// S3 Client
 const getS3Client = () => {
     return new client_s3_1.S3Client({
         region: process.env.AWS_REGION,
@@ -35,7 +32,6 @@ const getS3Client = () => {
         // }
     });
 };
-// Azure Client
 const getAzureBlobService = () => {
     const connectionString = process.env.AZURE_STORAGE_CONNECTION_STRING;
     if (!connectionString) {
@@ -52,7 +48,6 @@ const generateSafeFileName = (originalName) => {
         .toLowerCase();
     return `${timestamp}-${uuid}-${sanitizedName}${extension}`;
 };
-// Configure storage based on driver
 if (storageConfig.driver === 's3') {
     const s3 = getS3Client();
     storage = (0, multer_s3_1.default)({
@@ -207,4 +202,21 @@ exports.uploadNIN = (0, multer_1.default)({
         }
     },
     limits: { fileSize: 10 * 1024 * 1024 }
+});
+exports.uploadDocument = (0, multer_1.default)({
+    storage,
+    fileFilter: (_req, file, cb) => {
+        const allowed = [
+            'image/jpeg', 'image/jpg', 'image/png', 'image/webp',
+            'application/pdf', 'application/msword',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'text/plain',
+        ];
+        if (allowed.includes(file.mimetype))
+            return cb(null, true);
+        const error = new Error(`Invalid file type for document: ${file.mimetype}`);
+        error.status = 422;
+        cb(error, false);
+    },
+    limits: { fileSize: 20 * 1024 * 1024 },
 });
