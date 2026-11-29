@@ -17,7 +17,7 @@ import {
   staffRegisterSchema,
   verifyAccountSchema,
 } from '../schemas/auth.schemas';
-import { adminRegister, login, logout, register, requestVerificationCode, verifyAccount } from '@/contollers/auth.controller';
+import { adminRegister, login, logout, register, requestVerificationCode, verifyAccount } from '../contollers/auth.controller';
 
 export const authRouter = Router();
 
