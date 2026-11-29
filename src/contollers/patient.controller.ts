@@ -146,7 +146,7 @@ export const deleteUserDocument = async (req: Request, res: Response, next: Next
   try {
     const userId = getUserId(req);
     const doc = await prisma.userDocument.findFirst({
-      where: { id: req.params.id, patientId: userId },
+      where: { id: Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, patientId: userId },
     });
     if (!doc) throw new NotFoundError('Document not found');
     await deleteFile(doc.key, doc.container || STORAGE_CONTAINERS.USER_DOCUMENTS);
@@ -191,13 +191,14 @@ export const addMedicalRecord = async (req: Request, res: Response, next: NextFu
 export const updateMedicalRecord = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = getUserId(req);
+    const recordId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const exists = await prisma.medicalRecord.findFirst({
-      where: { id: req.params.id, patientId: userId },
+      where: { id: recordId, patientId: userId },
     });
     if (!exists) throw new NotFoundError('Medical record not found');
 
     const record = await prisma.medicalRecord.update({
-      where: { id: req.params.id },
+      where: { id: recordId },
       data: {
         ...(req.body.title && { title: req.body.title }),
         ...(req.body.description !== undefined && { description: req.body.description }),
@@ -215,11 +216,12 @@ export const updateMedicalRecord = async (req: Request, res: Response, next: Nex
 export const deleteMedicalRecord = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = getUserId(req);
+    const recordId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const exists = await prisma.medicalRecord.findFirst({
-      where: { id: req.params.id, patientId: userId },
+      where: { id: recordId, patientId: userId },
     });
     if (!exists) throw new NotFoundError('Medical record not found');
-    await prisma.medicalRecord.delete({ where: { id: req.params.id } });
+    await prisma.medicalRecord.delete({ where: { id: recordId } });
     sendSuccessResponse(res, 'Medical record deleted');
   } catch (e) { next(e); }
 };
@@ -262,12 +264,13 @@ export const addVital = async (req: Request, res: Response, next: NextFunction) 
 export const updateVital = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = getUserId(req);
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const exists = await prisma.vitalRecord.findFirst({
-      where: { id: req.params.id, patientId: userId },
+      where: { id, patientId: userId },
     });
     if (!exists) throw new NotFoundError('Vital record not found');
     const vital = await prisma.vitalRecord.update({
-      where: { id: req.params.id },
+      where: { id },
       data: req.body,
     });
     sendSuccessResponse(res, 'Vital record updated', vital);
@@ -277,11 +280,12 @@ export const updateVital = async (req: Request, res: Response, next: NextFunctio
 export const deleteVital = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = getUserId(req);
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const exists = await prisma.vitalRecord.findFirst({
-      where: { id: req.params.id, patientId: userId },
+      where: { id, patientId: userId },
     });
     if (!exists) throw new NotFoundError('Vital record not found');
-    await prisma.vitalRecord.delete({ where: { id: req.params.id } });
+    await prisma.vitalRecord.delete({ where: { id } });
     sendSuccessResponse(res, 'Vital record deleted');
   } catch (e) { next(e); }
 };
