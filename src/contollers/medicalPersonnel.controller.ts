@@ -5,6 +5,7 @@ import { NotFoundError } from '../errors/NotFoundError';
 import { ForbiddenError } from '../errors/ForbiddenError';
 import { BadRequestError } from '../errors/BadRequestError';
 import Logger from '../config/logger';
+import { hasActiveGrant } from './accessRequest.controller';
 
 const getUserId = (req: Request): string => (req.user as any)?.id;
 
@@ -30,7 +31,18 @@ export const accessPatientRecords = async (req: Request, res: Response, next: Ne
       throw new BadRequestError('patientId and accessCode are required');
     }
 
-    // Validate the requesting user is a verified MEDICAL_PERSONNEL
+    const initialProfile = await prisma.patientProfile.findFirst({
+  where: { patientId },
+  include: { user: true },
+});
+
+if (!initialProfile) throw new ForbiddenError('Invalid patient ID or access code');
+
+const grantOk = await hasActiveGrant(medicalPersonnelId, initialProfile.userId);
+if (initialProfile.accessCode !== accessCode && !grantOk) {
+  throw new ForbiddenError('Invalid patient ID or access code');
+}
+    
     const personnel = await prisma.medicalPersonnelProfile.findUnique({
       where: { userId: medicalPersonnelId },
     });
@@ -146,5 +158,62 @@ export const listAccessLogs = async (req: Request, res: Response, next: NextFunc
       take: 200,
     });
     sendSuccessResponse(res, 'Access logs retrieved', logs);
+  } catch (e) { next(e); }
+};
+
+
+/* GET /medical-personnel/search?q=&specialty=&facilityType=&page=&limit= */
+export const searchPractitioners = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { q, specialty, facilityType } = req.query;
+    const page = Math.max(1, parseInt((req.query.page as string) || '1', 10));
+    const limit = Math.min(50, Math.max(1, parseInt((req.query.limit as string) || '20', 10)));
+
+    const where: any = {
+      verificationStatus: 'VERIFIED',
+      user: { isVerified: true, isSuspended: false, isDeleted: false },
+    };
+    if (q) {
+      where.OR = [
+        { hospitalName: { contains: q as string, mode: 'insensitive' } },
+        { specialty: { contains: q as string, mode: 'insensitive' } },
+        { user: { fullName: { contains: q as string, mode: 'insensitive' } } },
+      ];
+    }
+    if (specialty) where.specialty = { contains: specialty as string, mode: 'insensitive' };
+    if (facilityType) where.facilityType = facilityType;
+
+    const [total, items] = await Promise.all([
+      prisma.medicalPersonnelProfile.count({ where }),
+      prisma.medicalPersonnelProfile.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: {
+            select: { id: true, fullName: true, avatar: true, email: false },
+          },
+          // expose next available slot
+        },
+      }),
+    ]);
+
+    // Attach next 3 available slots per practitioner
+    const withSlots = await Promise.all(
+      items.map(async (p) => {
+        const slots = await prisma.availabilitySlot.findMany({
+          where: { medicalPersonnelId: p.userId, isBooked: false, startTime: { gte: new Date() } },
+          orderBy: { startTime: 'asc' },
+          take: 3,
+        });
+        return { ...p, nextSlots: slots };
+      }),
+    );
+
+    sendSuccessResponse(res, 'Practitioners found', {
+      items: withSlots,
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+    });
   } catch (e) { next(e); }
 };

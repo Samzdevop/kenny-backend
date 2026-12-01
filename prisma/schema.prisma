@@ -7,15 +7,29 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/**
- * ------------------------- ENUMS -------------------------
- */
-
 enum Role {
   ADMIN
   STAFF
-  USER // patient
+  USER
   MEDICAL_PERSONNEL
+}
+
+enum AppointmentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED_BY_PATIENT
+  CANCELLED_BY_DOCTOR
+  COMPLETED
+  NO_SHOW
+}
+
+enum AccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVOKED
+  EXPIRED
 }
 
 enum Gender {
@@ -29,6 +43,24 @@ enum MaritalStatus {
   DIVORCED
   WIDOWED
   SEPARATED
+}
+
+enum NotificationType {
+  GENERAL
+  ACCOUNT_VERIFIED
+  PATIENT_ACCESSED
+  RECORD_ADDED
+  VITAL_ADDED
+  PROFILE_UPDATED
+  APPOINTMENT_REQUESTED
+  APPOINTMENT_ACCEPTED
+  APPOINTMENT_REJECTED
+  APPOINTMENT_CANCELLED
+  APPOINTMENT_REMINDER
+  ACCESS_REQUEST_RECEIVED
+  ACCESS_REQUEST_APPROVED
+  ACCESS_REQUEST_REJECTED
+  PRESCRIPTION_ADDED
 }
 
 enum BloodGroup {
@@ -57,15 +89,6 @@ enum VerificationStatus {
   REJECTED
 }
 
-enum NotificationType {
-  GENERAL
-  ACCOUNT_VERIFIED
-  PATIENT_ACCESSED
-  RECORD_ADDED
-  VITAL_ADDED
-  PROFILE_UPDATED
-}
-
 enum NotificationChannel {
   IN_APP
   EMAIL
@@ -79,18 +102,15 @@ enum NotificationPriority {
   URGENT
 }
 
-/**
- * ------------------------- CORE -------------------------
- */
-
 model User {
-  id             String    @id @default(cuid())
-  email          String    @unique
-  password       String?
-  fullName       String
-  googleId       String?   @unique
-  phone          String?
-  avatar         String?
+  id       String  @id @default(cuid())
+  email    String  @unique
+  password String?
+  fullName String
+  googleId String? @unique
+  phone    String?
+  avatar   String?
+
   role           Role      @default(USER)
   isVerified     Boolean   @default(false)
   isSuspended    Boolean   @default(false)
@@ -104,9 +124,7 @@ model User {
   verificationExpires    DateTime?
   passwordResetToken     String?
   passwordResetExpiresAt DateTime?
-
-  // Profile completion flag (Google users start incomplete)
-  isProfileComplete Boolean @default(false)
+  isProfileComplete      Boolean   @default(false)
 
   patientProfile          PatientProfile?
   medicalPersonnelProfile MedicalPersonnelProfile?
@@ -119,8 +137,15 @@ model User {
   accessLogsAsPersonnel AccessLog[] @relation("AccessLogPersonnel")
   accessLogsAsPatient   AccessLog[] @relation("AccessLogPatient")
 
-  notifications Notification[]
-  activityLogs  ActivityLog[]
+  notifications           Notification[]
+  activityLogs            ActivityLog[]
+  availabilitySlots       AvailabilitySlot[] @relation("PersonnelSlots")
+  patientAppointments     Appointment[]      @relation("PatientAppointments")
+  personnelAppointments   Appointment[]      @relation("PersonnelAppointments")
+  personnelAccessRequests AccessRequest[]    @relation("PersonnelAccessRequests")
+  patientAccessRequests   AccessRequest[]    @relation("PatientAccessRequests")
+  prescriptionsAsPatient  Prescription[]     @relation("PatientPrescriptions")
+  prescriptionsAsDoctor   Prescription[]     @relation("PersonnelPrescriptions")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -130,6 +155,117 @@ model User {
   @@index([isVerified])
   @@index([isSuspended])
   @@index([googleId])
+}
+
+model AvailabilitySlot {
+  id String @id @default(cuid())
+
+  medicalPersonnelId String
+  medicalPersonnel   User   @relation("PersonnelSlots", fields: [medicalPersonnelId], references: [id], onDelete: Cascade)
+
+  startTime DateTime
+  endTime   DateTime
+
+  isBooked    Boolean      @default(false)
+  appointment Appointment?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([medicalPersonnelId, startTime])
+  @@index([medicalPersonnelId])
+  @@index([startTime])
+  @@index([isBooked])
+}
+
+model Appointment {
+  id String @id @default(cuid())
+
+  patientId String
+  patient   User   @relation("PatientAppointments", fields: [patientId], references: [id], onDelete: Cascade)
+
+  medicalPersonnelId String
+  medicalPersonnel   User   @relation("PersonnelAppointments", fields: [medicalPersonnelId], references: [id], onDelete: Cascade)
+
+  slotId String           @unique
+  slot   AvailabilitySlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+
+  status AppointmentStatus @default(PENDING)
+
+  reason          String?
+  doctorNotes     String?
+  rejectionReason String?
+
+  agoraChannel   String?  @unique
+  scheduledStart DateTime
+  scheduledEnd   DateTime
+
+  acceptedAt  DateTime?
+  rejectedAt  DateTime?
+  cancelledAt DateTime?
+  cancelledBy String?
+  completedAt DateTime?
+
+  prescriptions Prescription[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([patientId])
+  @@index([medicalPersonnelId])
+  @@index([status])
+  @@index([scheduledStart])
+}
+
+model AccessRequest {
+  id String @id @default(cuid())
+
+  medicalPersonnelId String
+  medicalPersonnel   User   @relation("PersonnelAccessRequests", fields: [medicalPersonnelId], references: [id], onDelete: Cascade)
+
+  patientId String
+  patient   User   @relation("PatientAccessRequests", fields: [patientId], references: [id], onDelete: Cascade)
+
+  reason String?
+  status AccessRequestStatus @default(PENDING)
+
+  grantedAt       DateTime?
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([medicalPersonnelId])
+  @@index([patientId])
+  @@index([status])
+}
+
+model Prescription {
+  id String @id @default(cuid())
+
+  appointmentId String?
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id])
+
+  patientId String
+  patient   User   @relation("PatientPrescriptions", fields: [patientId], references: [id], onDelete: Cascade)
+
+  medicalPersonnelId String
+  medicalPersonnel   User   @relation("PersonnelPrescriptions", fields: [medicalPersonnelId], references: [id], onDelete: Cascade)
+
+  diagnosis   String?
+  medications Json // [{ name, dosage, frequency, duration, notes? }]
+  notes       String?
+
+  issuedAt DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([patientId])
+  @@index([medicalPersonnelId])
+  @@index([appointmentId])
 }
 
 model PatientProfile {
@@ -177,6 +313,10 @@ model MedicalPersonnelProfile {
   verifiedAt         DateTime?
   verifiedBy         String?
   rejectionReason    String?
+  specialty          String?
+  bio                String?
+  consultationFee    Float?
+  yearsOfExperience  Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

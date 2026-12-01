@@ -5,6 +5,7 @@ import { validateRequest } from '../middlewares/validateRequest.middleware';
 import { uploadAvatar, uploadDocument } from '../config/upload';
 import { addHospitalVisit, addMedicalRecord, addVital, deleteMedicalRecord, deleteUserDocument, deleteVital, getPatientProfile, listHospitalVisits, listMedicalRecords, listUserDocuments, listVitals, removeAvatar, updateAvatar, updateMedicalRecord, updateVital, uploadUserDocument, upsertPatientProfile } from '../contollers/patient.controller';
 import { hospitalVisitSchema, medicalRecordSchema, updatePatientProfileSchema, vitalRecordSchema } from '../schemas/patient.schemas';
+import { approveRequest, listPatientRequests, rejectRequest, revokeGrant } from '../contollers/accessRequest.controller';
 
 export const patientRouter = Router();
 
@@ -102,3 +103,9 @@ patientRouter.post(
     validateRequest(hospitalVisitSchema), 
     addHospitalVisit
 );
+
+
+patientRouter.get('/access-requests', listPatientRequests);
+patientRouter.patch('/access-requests/:id/approve', approveRequest);
+patientRouter.patch('/access-requests/:id/reject',  rejectRequest);
+patientRouter.delete('/access-requests/:id',        revokeGrant);

@@ -1,4 +1,3 @@
-
 import { z } from 'zod';
 import { validatePhoneNumber } from '../utils/phoneFormat';
 
@@ -61,7 +60,7 @@ const medicalPersonnelBody = z.object({
   facilityType: facilityEnum,
   hospitalAddress: z.string().min(3, 'Hospital address is required'),
   branches: z.array(z.string()).default([]),
-  workHours: z.record(z.string()).optional(),
+  workHours: z.record(z.string(), z.string()).optional(),
   licenseNumber: z.string().optional(),
 });
 

@@ -77,7 +77,7 @@ export const errorHandler = (
 	else if (err instanceof ZodError) {
 		statusCode = 422;
 		errorMessage =  'Validation failed';
-		const issues = err.errors.map((issue) => ({
+		const issues = err.issues.map((issue) => ({
 			field: issue.path.join('.').replace(/^body\./, ''),
 			message: issue.message.replace(/^\w/, (c) => c.toUpperCase()),
 		}));

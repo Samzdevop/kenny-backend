@@ -12,6 +12,9 @@ import './config/passport';
 import { UPLOADS_PATH } from './config/upload';
 import { patientRouter } from './routes/patient.routes';
 import { medicalPersonnelRouter } from './routes/medicalPersonnel.routes';
+import { availabilityRouter } from './routes/availability.routes';
+import { appointmentRouter } from './routes/appointment.routes';
+import { prescriptionRouter } from './routes/prescription.routes';
 
 export const app = express();
 
@@ -94,7 +97,9 @@ app.use("/uploads", express.static(UPLOADS_PATH));
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/patients', patientRouter);
 app.use('/api/v1/medical-personnel', medicalPersonnelRouter);
-
+app.use('/api/v1/availability', availabilityRouter);
+app.use('/api/v1/appointments', appointmentRouter);
+app.use('/api/v1/prescriptions', prescriptionRouter);
 
 
 app.use(notFoundHandler);
